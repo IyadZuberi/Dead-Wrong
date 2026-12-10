@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sb, hostAuth, claude, parseArray, limited } from "@/lib/server";
+import { sb, hostAuth, llm, parseArray, limited } from "@/lib/server";
 
 type Ctx = { text?: string; truth?: string; bots: { id: string; name: string }[] };
 
@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   const ctx = data as Ctx | null;
   if (!ctx?.bots?.length) return NextResponse.json({ ok: true, n: 0 });
 
-  const raw = await claude(
+  const raw = await llm(
     "You are AI players in a bluffing trivia game about tech culture. For the blank (___) write ONE believable but FALSE answer per player. Match the real answer's format, length and units. Never write the real answer. No explanations. Max 30 characters each. PG-13. Reply with only a JSON array of strings.",
     `Statement: ${ctx.text}\nReal answer (do NOT use): ${ctx.truth}\nPlayers: ${ctx.bots.length}`,
   );

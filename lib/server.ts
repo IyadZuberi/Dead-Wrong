@@ -26,20 +26,24 @@ export async function hostAuth(body: unknown) {
   return { code: b.code, hostToken: b.hostToken };
 }
 
-/** Anthropic Messages API. Returns null when no key is configured or the call fails, so every caller has a fallback. */
-export async function claude(system: string, user: string, maxTokens = 300): Promise<string | null> {
-  const key = process.env.ANTHROPIC_API_KEY;
+/** Mistral chat completions. Returns null when no key is configured or the call fails, so every caller has a fallback. */
+export async function llm(system: string, user: string, maxTokens = 300): Promise<string | null> {
+  const key = process.env.MISTRAL_API_KEY;
   if (!key) return null;
   try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
+    const r = await fetch("https://api.mistral.ai/v1/chat/completions", {
       method: "POST",
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || "claude-haiku-5-5", max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] }),
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        model: process.env.MISTRAL_MODEL || "mistral-small-latest",
+        max_tokens: maxTokens, temperature: 0.9,
+        messages: [{ role: "system", content: system }, { role: "user", content: user }],
+      }),
       signal: AbortSignal.timeout(12_000),
     });
     if (!r.ok) return null;
     const j = await r.json();
-    return j?.content?.[0]?.text ?? null;
+    return j?.choices?.[0]?.message?.content ?? null;
   } catch { return null; }
 }
 

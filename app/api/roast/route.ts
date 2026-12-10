@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sb, hostAuth, claude, limited, CANNED_ROASTS, UUID } from "@/lib/server";
+import { sb, hostAuth, llm, limited, CANNED_ROASTS, UUID } from "@/lib/server";
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   const reason = String(b.reason ?? "").replace(/[\r\n]+/g, " ").slice(0, 120);
   if (!name) return NextResponse.json({ error: "bad request" }, { status: 400 });
 
-  const ai = await claude(
+  const ai = await llm(
     "You are the savage-but-friendly narrator of a tech-trivia bluffing game. Write ONE roast line, max 20 words, PG-13, with a text-only tech meme reference (Clippy, Cybertruck window, Bard demo, Juicero, blue screen, etc). Roast the player's game performance only, never a real person's character. Output only the line.",
     `Player: ${name}\nWhat happened: ${reason}`, 80,
   );

@@ -42,3 +42,4 @@ next-env.d.ts
 .scratch-fib/
 _docs/
 .impeccable/
+.p_*.json

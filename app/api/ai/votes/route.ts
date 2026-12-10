@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sb, hostAuth, claude, parseArray, limited } from "@/lib/server";
+import { sb, hostAuth, llm, parseArray, limited } from "@/lib/server";
 
 type Ctx = { text?: string; options?: { id: string; text: string; owner: string | null }[]; bots: { id: string; name: string }[] };
 
@@ -16,7 +16,7 @@ export async function POST(req: Request) {
 
   // The model never sees which option is true: it has to judge from its own knowledge.
   const list = ctx.options.map((o, i) => `${i}: ${o.text}`).join("\n");
-  const raw = await claude(
+  const raw = await llm(
     "You are AI players in a bluffing trivia game about tech culture. Exactly one option is the real fact; the others are human lies. Use your own knowledge to pick the option you believe is true. Players may disagree. A player cannot pick an option they wrote. Reply with only a JSON array with one option index per player, in order.",
     `Statement: ${ctx.text}\nOptions:\n${list}\nPlayers (${ctx.bots.length}): ${ctx.bots.map((b) => `${b.name}`).join(", ")}\nOptions each player wrote (cannot pick): ${ctx.bots.map((b) => ctx.options!.findIndex((o) => o.owner === b.id)).join(", ")}`,
   );

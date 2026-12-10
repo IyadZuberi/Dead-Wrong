@@ -13,7 +13,7 @@ Phones join by QR code or 4-letter room code. A host screen (TV/laptop) runs the
 
 ## Stack
 Next.js (App Router) + TypeScript + Tailwind + framer-motion on Vercel. Supabase Postgres + Realtime. All game rules live in Postgres RPCs (applied to the Supabase project; SQL not yet exported to the repo): clients never write tables, secrets (the truth, lies before voting, votes, tokens) are never readable until revealed.
-Optional AI: Anthropic (AI player lies/votes, roasts) and ElevenLabs (narrator). Without keys the game still works: stored decoy lies, canned roasts, browser speech.
+Optional AI: Mistral (AI player lies/votes, roasts) and ElevenLabs (narrator). Without keys the game still works: stored decoy lies, canned roasts, browser speech.
 
 ## Run
 ```
@@ -21,7 +21,7 @@ cp .env.example .env.local   # fill Supabase URL + publishable key (+ optional A
 npm install
 npm run dev
 ```
-Env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; server-only and optional: `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`.
+Env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; server-only and optional: `MISTRAL_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`.
 
 ## Known limits
 - Anyone with the publishable key can create rooms (rooms older than 12 h are purged on create). Rate limits on AI routes are per-instance in memory.
