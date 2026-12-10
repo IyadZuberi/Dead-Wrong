@@ -1,14 +1,14 @@
 "use client";
-import { Suspense, use, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, use, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { supabase } from "@/lib/supabase";
 import { useGame } from "@/lib/useGame";
-import { LETTERS } from "@/lib/game";
+import { FORMAT_HINT, LETTERS } from "@/lib/game";
 import type { GameEvent, GameState, Player, RevealItem } from "@/lib/types";
 import { Track } from "@/components/Track";
-import { Blob } from "@/components/Blob";
+import { Avatar, PhotosContext } from "@/components/Avatar";
 import { Badge, Prompt, RoomBadge, Ribbon, Sticker } from "@/components/ui";
 
 const noop = () => () => {};
@@ -56,7 +56,7 @@ function Host({ params }: { params: Promise<{ code: string }> }) {
   const router = useRouter();
   const hostToken = useSyncExternalStore(noop, () => localStorage.getItem(`dw-host-${code}`) ?? "", () => "");
   const origin = useSyncExternalStore(noop, () => location.origin, () => "");
-  const { state, missing, now } = useGame(code, { hostToken });
+  const { state, missing, now, photos } = useGame(code, { hostToken });
   const { on, setOn, say } = useNarrator(code, hostToken);
   const [banner, setBanner] = useState<GameEvent | null>(null);
   const seen = useRef<number | null>(null);
@@ -105,9 +105,10 @@ function Host({ params }: { params: Promise<{ code: string }> }) {
   const { room } = state;
   const humans = state.players.filter((p) => !p.is_bot);
   const remaining = room.deadline ? Math.max(0, (Date.parse(room.deadline) - now()) / 1000) : 0;
-  const total = room.phase === "writing" ? 60 : room.phase === "voting" ? 30 : 10;
+  const total = room.phase_secs || 30;
 
   return (
+    <PhotosContext.Provider value={photos}>
     <main className="stage" data-theme={THEME[room.phase]}>
       <div className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-5 px-6 py-5">
         <header className="flex items-start justify-between gap-4">
@@ -139,7 +140,15 @@ function Host({ params }: { params: Promise<{ code: string }> }) {
         </AnimatePresence>
       </div>
     </main>
+    </PhotosContext.Provider>
   );
+}
+
+function PromptView({ state, small }: { state: GameState; small?: boolean }) {
+  const photos = useContext(PhotosContext);
+  const f = state.room.format;
+  const owner = state.players.find((p) => p.id === state.room.caption_player)?.name;
+  return <Prompt prompt={state.prompt!} format={f === "bluff" ? undefined : f} photo={state.room.caption_player ? photos[state.room.caption_player] : undefined} owner={owner} small={small} />;
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
@@ -205,9 +214,9 @@ function Writing({ state, remaining, total }: { state: GameState; remaining: num
   const ghosts = state.players.filter((p) => p.status === "ghost");
   return (
     <div className="flex h-full flex-col justify-between gap-8">
-      <Prompt text={state.prompt!.text} category={state.prompt!.category} />
+      <PromptView state={state} />
       <div className="space-y-5">
-        <p className="text-center text-3xl font-extrabold uppercase tracking-[.25em]" style={{ transform: "rotate(-1.5deg)" }}>Enter a lie!</p>
+        <p className="text-center text-3xl font-extrabold uppercase tracking-[.25em]" style={{ transform: "rotate(-1.5deg)" }}>{FORMAT_HINT[state.room.format]}</p>
         <Ribbon remaining={remaining} total={total} />
         <Stickers players={alive} flag="wrote" />
         {ghosts.length > 0 && <p className="text-center text-lg opacity-90">👻 {ghosts.map((g) => g.name).join(", ")} {ghosts.length > 1 ? "are" : "is"} haunting the living</p>}
@@ -221,13 +230,13 @@ function Voting({ state, remaining, total }: { state: GameState; remaining: numb
   const opts = state.options ?? [];
   return (
     <div className="flex h-full flex-col gap-6">
-      <Prompt text={state.prompt!.text} category={state.prompt!.category} small />
-      <p className="text-center text-3xl font-extrabold uppercase tracking-[.25em]" style={{ transform: "rotate(1deg)" }}>Pick the truth!</p>
+      <PromptView state={state} small />
+      <p className="text-center text-3xl font-extrabold uppercase tracking-[.25em]" style={{ transform: "rotate(1deg)" }}>{state.room.format === "caption" ? "Vote the funniest!" : state.room.format === "fake" ? "Real or fake?" : "Pick the truth!"}</p>
       <ul className="mx-auto grid w-full max-w-5xl gap-4 sm:grid-cols-2" aria-label="Answers">
         {opts.map((o, i) => (
           <motion.li key={o.id} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1, rotate: i % 2 ? 1.3 : -1.3 }} transition={{ type: "spring", stiffness: 300, damping: 18, delay: i * 0.06 }}
             className="strip flex items-center gap-4 px-7 py-5 text-[clamp(1.2rem,2.6vw,2rem)] font-extrabold">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--paper)] text-xl text-[var(--ink)]">{LETTERS[i]}</span>{o.text}
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--paper)] text-xl text-[var(--ink)]">{state.room.format === "fake" ? (o.text === "REAL" ? "✅" : "❌") : LETTERS[i]}</span>{o.text}
           </motion.li>
         ))}
       </ul>
@@ -238,7 +247,8 @@ function Voting({ state, remaining, total }: { state: GameState; remaining: numb
 }
 
 function Reveal({ state }: { state: GameState }) {
-  const rev = state.reveal ?? [];
+  const fmt = state.room.format;
+  const rev = (state.reveal ?? []).filter((r) => fmt !== "fake" || r.kind === "truth");
   const [step, setStep] = useState(0);
   useEffect(() => { const id = setInterval(() => setStep((s) => s + 1), 3800); return () => clearInterval(id); }, []);
   const done = step >= rev.length;
@@ -246,24 +256,25 @@ function Reveal({ state }: { state: GameState }) {
   const byId = Object.fromEntries(state.players.map((p) => [p.id, p]));
   return (
     <div className="flex h-full flex-col gap-6">
-      <div className="opacity-40"><Prompt text={state.prompt!.text} small /></div>
+      <div className="opacity-40"><PromptView state={state} small /></div>
       {!done && item && (
         <AnimatePresence mode="wait">
           <motion.div key={step} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }} className="mx-auto flex w-full max-w-4xl flex-col items-center gap-5">
             {item.kind === "lie" ? (
               <>
-                {item.author_id && byId[item.author_id] && <motion.div initial={{ y: 40 }} animate={{ y: 0 }} transition={{ duration: 0.35 }}><Blob color={byId[item.author_id].color} hat={byId[item.author_id].hat} size={110} ghost={byId[item.author_id].status === "ghost"} /></motion.div>}
+                {item.author_id && byId[item.author_id] && <motion.div initial={{ y: 40 }} animate={{ y: 0 }} transition={{ duration: 0.35 }}><Avatar id={item.author_id} color={byId[item.author_id].color} hat={byId[item.author_id].hat} size={110} ghost={byId[item.author_id].status === "ghost"} /></motion.div>}
                 <div className="strip w-full px-8 py-8 text-center text-[clamp(2rem,6vw,4.5rem)] font-extrabold leading-none">{item.text}</div>
-                <p className="mint text-3xl font-extrabold">{item.author}&apos;s lie</p>
+                <p className="mint text-3xl font-extrabold">{item.author}&apos;s {fmt === "caption" ? `caption · ${item.fooled.length} vote${item.fooled.length === 1 ? "" : "s"}` : "lie"}</p>
                 <ul className="flex flex-wrap justify-center gap-3" aria-label="Fooled">{item.fooled.map((f, i) => byId[f.id] && <motion.li key={f.id} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.2 * (i + 1), type: "spring", stiffness: 300, damping: 18 }}><Sticker p={byId[f.id]} size={56} /></motion.li>)}</ul>
-                {item.fooled.length === 0 && <p className="text-xl opacity-80">Nobody fell for it.</p>}
+                {item.fooled.length === 0 && <p className="text-xl opacity-80">{fmt === "caption" ? "Crickets." : "Nobody fell for it."}</p>}
               </>
             ) : (
               <>
-                <p className="mint text-3xl font-extrabold uppercase tracking-[.3em]">The truth</p>
+                <p className="mint text-3xl font-extrabold uppercase tracking-[.3em]">{fmt === "fake" ? "The verdict" : "The truth"}</p>
                 <div className="strip w-full px-8 py-8 text-center text-[clamp(2.2rem,7vw,5.5rem)] font-extrabold leading-none">{item.text}</div>
                 <ul className="flex flex-wrap justify-center gap-3" aria-label="Found the truth">{item.found.map((f, i) => byId[f.id] && <motion.li key={f.id} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.2 * (i + 1), type: "spring", stiffness: 300, damping: 18 }}><Sticker p={byId[f.id]} size={56} /></motion.li>)}</ul>
-                {item.found.length === 0 && <p className="text-xl opacity-80">Nobody found it. Brutal.</p>}
+                {item.found.length === 0 && <p className="text-xl opacity-80">Nobody got it. Brutal.</p>}
+                {state.prompt?.note && <p className="max-w-2xl text-center text-xl font-semibold opacity-90">{state.prompt.note}</p>}
               </>
             )}
           </motion.div>
@@ -280,8 +291,8 @@ function Gains({ state }: { state: GameState }) {
   return (
     <motion.ul initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="card mx-auto w-full max-w-2xl space-y-2 p-6" aria-label="Round points">
       {rows.map(({ r, p }) => (
-        <li key={p.id} className="flex items-center gap-3 text-2xl"><Blob color={p.color} hat={p.hat} size={40} /><span className="flex-1 truncate">{p.name}</span>
-          <span className="text-base opacity-70">{r.found_truth ? "found the truth " : ""}{r.fooled ? `fooled ${r.fooled}` : ""}{r.trap_loss ? " 💥 trap" : ""}</span>
+        <li key={p.id} className="flex items-center gap-3 text-2xl"><Avatar id={p.id} color={p.color} hat={p.hat} size={40} /><span className="flex-1 truncate">{p.name}</span>
+          <span className="text-base opacity-70">{r.found_truth ? (state.room.format === "fake" ? "called it " : "found the truth ") : ""}{r.fooled ? (state.room.format === "caption" ? `${r.fooled} vote${r.fooled === 1 ? "" : "s"}` : `fooled ${r.fooled}`) : ""}{r.trap_loss ? " 💥 trap" : ""}</span>
           <span className="mint w-16 text-right font-extrabold">+{Math.max(0, r.gain - r.trap_loss)}</span></li>
       ))}
     </motion.ul>
@@ -299,7 +310,7 @@ function Scoreboard({ state }: { state: GameState }) {
         <h2 className="mb-3 text-3xl font-extrabold uppercase">Leaderboard</h2>
         <ol className="space-y-3">{ranked.map((p, i) => (
           <li key={p.id} className="flex items-center gap-3">
-            <span className="w-6 text-xl opacity-70">{i + 1}</span><Blob color={p.color} hat={p.hat} ghost={p.status === "ghost"} size={40} />
+            <span className="w-6 text-xl opacity-70">{i + 1}</span><Avatar id={p.id} color={p.color} hat={p.hat} ghost={p.status === "ghost"} size={40} />
             <div className="flex-1"><div className="flex justify-between text-lg"><span className="truncate">{p.name}{p.is_bot && " 🤖"}{p.status === "ghost" && " 👻"}</span><span className="tabular-nums">{p.score}</span></div>
               <div className="h-2 rounded bg-black/40"><div className="h-2 rounded" style={{ width: `${Math.min(100, (p.score / top) * 100)}%`, background: p.color }} /></div>
               {p.status === "alive" && (p.zero_streak > 0 || p.last_streak > 0) && <p className="text-xs text-[var(--coral)]">{p.zero_streak > 0 ? "⚠ no points last round" : ""}{p.last_streak > 0 ? ` ⚠ last place ×${p.last_streak}` : ""}</p>}</div>
@@ -315,10 +326,10 @@ function Finished({ state, onAgain }: { state: GameState; onAgain: () => void })
   const w = state.players.find((p) => p.id === state.winner);
   return (
     <div className="mx-auto flex max-w-3xl flex-col items-center gap-6 text-center">
-      {w && <><motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 200, damping: 12 }}><Blob color={w.color} hat="crown" size={170} /></motion.div>
+      {w && <><motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 200, damping: 12 }}><Avatar id={w.id} color={w.color} hat="crown" size={170} /></motion.div>
         <h1 className="text-[clamp(2.6rem,8vw,6rem)] font-extrabold uppercase leading-none" style={{ textShadow: "0 5px 0 var(--ink)" }}>{w.name} wins!</h1></>}
       <ol className="card w-full space-y-2 p-6 text-left">{ranked.map((p, i) => (
-        <li key={p.id} className="flex items-center gap-3 text-2xl"><span className="w-8 opacity-70">{i + 1}</span><Blob color={p.color} hat={p.hat} ghost={p.status === "ghost"} size={40} /><span className="flex-1 truncate">{p.name}{p.is_bot && " 🤖"}{p.status === "ghost" && " 👻"}</span><span className="mint tabular-nums">{p.score}</span></li>
+        <li key={p.id} className="flex items-center gap-3 text-2xl"><span className="w-8 opacity-70">{i + 1}</span><Avatar id={p.id} color={p.color} hat={p.hat} ghost={p.status === "ghost"} size={40} /><span className="flex-1 truncate">{p.name}{p.is_bot && " 🤖"}{p.status === "ghost" && " 👻"}</span><span className="mint tabular-nums">{p.score}</span></li>
       ))}</ol>
       <button className="btn px-10 py-5 text-3xl" onClick={onAgain}>Play again</button>
     </div>

@@ -9,23 +9,27 @@ export type Creds = { playerId?: string; token?: string; hostToken?: string };
 export function useGame(code: string, creds: Creds) {
   const [state, setState] = useState<GameState | null>(null);
   const [missing, setMissing] = useState(false);
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  const photoKey = useRef("");
   const offset = useRef(0);
   const credRef = useRef(creds);
   const busy = useRef(false);
+  const again = useRef(false);
   const lastTick = useRef(0);
   useEffect(() => { credRef.current = creds; });
+  const credKey = `${creds.playerId ?? ""}|${creds.token ?? ""}|${creds.hostToken ?? ""}`;
 
   const refresh = useCallback(async () => {
-    if (busy.current) return;
+    if (busy.current) { again.current = true; return; }
     busy.current = true;
     try {
       const c = credRef.current;
-      const { data, error } = await supabase.rpc("get_state", { p_code: code, p_id: c.playerId ?? null, p_token: c.token ?? null, p_host: c.hostToken ?? null });
+      const { data, error } = await supabase.rpc("get_state", { p_code: code, p_id: c.playerId || null, p_token: c.token || null, p_host: c.hostToken || null });
       if (error) return;
       if (!data) { setMissing(true); return; }
       offset.current = Date.parse((data as GameState).now) - Date.now();
       setState(data as GameState);
-    } finally { busy.current = false; }
+    } finally { busy.current = false; if (again.current) { again.current = false; void refresh(); } }
   }, [code]);
 
   useEffect(() => {
@@ -39,6 +43,17 @@ export function useGame(code: string, creds: Creds) {
       .subscribe();
     return () => { clearInterval(poll); void supabase.removeChannel(ch); };
   }, [code, refresh]);
+
+  // Credentials arrive after hydration (localStorage): refetch right away so the first view is personalised.
+  useEffect(() => { void refresh(); }, [credKey, refresh]);
+
+  // Photos are fetched once per set of players that have one (never inside get_state: too heavy to poll).
+  const need = state?.players.filter((p) => p.has_photo).map((p) => p.id).sort().join(",") ?? "";
+  useEffect(() => {
+    if (!need || photoKey.current === need) return;
+    photoKey.current = need;
+    void supabase.rpc("get_photos", { p_code: code }).then(({ data }) => { if (data) setPhotos(data as Record<string, string>); });
+  }, [need, code]);
 
   const now = useCallback(() => Date.now() + offset.current, []);
 
@@ -58,5 +73,5 @@ export function useGame(code: string, creds: Creds) {
     return () => clearInterval(id);
   }, [state, code, now, refresh]);
 
-  return { state, missing, now, refresh };
+  return { state, missing, now, refresh, photos };
 }

@@ -26,3 +26,17 @@ export function seededOrder(n: number, seed: string) {
 
 /** Split a prompt at its blank so the UI can draw a real underline. */
 export const splitBlank = (t: string) => { const i = t.indexOf("___"); return i < 0 ? [t, ""] : [t.slice(0, i), t.slice(i + 3)]; };
+
+export const FORMAT_LABEL = { bluff: "Bluff", fake: "Real or fake?", caption: "Caption the pet" } as const;
+export const FORMAT_HINT = { bluff: "Enter a lie!", fake: "Real or fake?", caption: "Caption this!" } as const;
+
+/** Center-crop a photo to a small square JPEG data URL in the browser. The image never touches a server until the player joins. */
+export async function photoToDataUrl(file: File, size = 160): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const m = Math.min(bmp.width, bmp.height);
+  c.getContext("2d")!.drawImage(bmp, (bmp.width - m) / 2, (bmp.height - m) / 2, m, m, 0, 0, size, size);
+  bmp.close();
+  return c.toDataURL("image/jpeg", 0.72);
+}

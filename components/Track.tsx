@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Blob } from "./Blob";
+import { Avatar } from "./Avatar";
 import type { Hat } from "@/lib/types";
 
 const FINISH = 100;
@@ -38,7 +38,7 @@ export function Track({ racers, traps = [] }: { racers: Racer[]; traps?: number[
       {racers.map((r, i) => pts[i] && (
         <motion.g key={r.id} initial={false} animate={{ x: pts[i].x - 24, y: pts[i].y - 40 }} transition={{ type: "spring", stiffness: 120, damping: 16 }}>
           <foreignObject width="48" height="48" overflow="visible">
-            <Blob color={r.color} hat={r.hat} ghost={r.ghost} size={48} />
+            <Avatar id={r.id} color={r.color} hat={r.hat} ghost={r.ghost} size={48} />
           </foreignObject>
           <text x="24" y="60" textAnchor="middle" fontSize="13" fontWeight="700" fill="#fff8e7" stroke="#0e0830" strokeWidth="3" paintOrder="stroke">{r.you ? "YOU" : r.name}</text>
         </motion.g>

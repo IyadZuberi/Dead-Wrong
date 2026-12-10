@@ -43,3 +43,5 @@ next-env.d.ts
 _docs/
 .impeccable/
 .p_*.json
+.drive.*
+.drive*

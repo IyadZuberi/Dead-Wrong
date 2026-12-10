@@ -1,12 +1,12 @@
 "use client";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { supabase } from "@/lib/supabase";
 import { useGame } from "@/lib/useGame";
-import { COLORS, HATS, HAUNTS, LETTERS, seededOrder } from "@/lib/game";
+import { COLORS, FORMAT_HINT, HATS, HAUNTS, LETTERS, photoToDataUrl, seededOrder } from "@/lib/game";
 import type { GameState, Hat, HauntKind } from "@/lib/types";
-import { Blob } from "@/components/Blob";
+import { Avatar, PhotosContext } from "@/components/Avatar";
 import { Badge, Prompt, Ribbon, Sticker } from "@/components/ui";
 
 type Saved = { playerId: string; token: string };
@@ -34,11 +34,13 @@ function JoinForm({ code, setCode, onJoined }: { code: string; setCode: (c: stri
   const [hat, setHat] = useState<Hat>("crown");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const MSG: Record<string, string> = { no_room: "No room with that code.", already_started: "That game already started.", room_full: "That room is full.", name_taken: "Someone already has that name.", bad_name: "Pick a name." };
+  const [photo, setPhoto] = useState<string>("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const MSG: Record<string, string> = { no_room: "No room with that code.", already_started: "That game already started.", room_full: "That room is full.", name_taken: "Someone already has that name.", bad_name: "Pick a name.", bad_photo: "That photo didn't work. Try another." };
 
   async function go(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr("");
-    const { data, error } = await supabase.rpc("join_room", { p_code: code, p_name: name, p_color: color, p_hat: hat });
+    const { data, error } = await supabase.rpc("join_room", { p_code: code, p_name: name, p_color: color, p_hat: hat, p_photo: photo || null });
     setBusy(false);
     if (error || !data) { setErr(MSG[Object.keys(MSG).find((k) => error?.message.includes(k)) ?? ""] ?? "Couldn't join. Check the code and try again."); return; }
     onJoined({ playerId: data.player_id, token: data.token });
@@ -53,10 +55,13 @@ function JoinForm({ code, setCode, onJoined }: { code: string; setCode: (c: stri
         <label className="block"><span className="mb-1 block text-sm tracking-widest">YOUR NAME</span>
           <input value={name} onChange={(e) => setName(e.target.value.slice(0, 12))} autoComplete="nickname" placeholder="ENTER YOUR NAME" required maxLength={12}
             className="w-full rounded-xl bg-[var(--paper)] px-4 py-3 text-2xl font-extrabold uppercase text-[var(--ink)] placeholder:opacity-30" /></label>
-        <fieldset><legend className="mb-2 text-sm tracking-widest">PICK YOUR BLOB</legend>
-          <div className="flex items-center gap-4"><Blob color={color} hat={hat} size={92} />
+        <fieldset><legend className="mb-2 text-sm tracking-widest">PICK YOUR STICKER</legend>
+          <div className="flex items-center gap-4"><Avatar color={color} hat={hat} size={92} src={photo || undefined} />
             <div className="space-y-3"><div className="flex flex-wrap gap-2">{COLORS.map((c) => <button type="button" key={c} aria-label={`Colour ${c}`} aria-pressed={color === c} onClick={() => setColor(c)} className="size-9 rounded-full border-4" style={{ background: c, borderColor: color === c ? "var(--paper)" : "var(--ink)" }} />)}</div>
-              <div className="flex flex-wrap gap-2">{HATS.map((h) => <button type="button" key={h} aria-pressed={hat === h} onClick={() => setHat(h)} className="btn px-3 py-1 text-xs" style={hat === h ? { background: "var(--mint)", color: "var(--ink)" } : undefined}>{h}</button>)}</div></div></div></fieldset>
+              <div className="flex flex-wrap gap-2">{HATS.map((h) => <button type="button" key={h} aria-pressed={hat === h} onClick={() => setHat(h)} className="btn px-3 py-1 text-xs" style={hat === h ? { background: "var(--mint)", color: "var(--ink)" } : undefined}>{h}</button>)}</div></div></div>
+          <input ref={fileRef} type="file" accept="image/*" className="sr-only" aria-label="Upload a photo" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { try { setPhoto(await photoToDataUrl(f)); } catch { setErr("Couldn't read that photo."); } } }} />
+          <div className="mt-3 flex gap-2"><button type="button" className="btn flex-1 px-3 py-2 text-sm" onClick={() => fileRef.current?.click()}>{photo ? "📷 Change photo" : "📷 Add your pet or face"}</button>{photo && <button type="button" className="btn px-3 py-2 text-sm" onClick={() => setPhoto("")}>Remove</button>}</div>
+          <p className="mt-2 text-xs opacity-90">Optional. Your photo is only used during this game. We don&apos;t save it: it&apos;s deleted when the game ends, so you&apos;ll upload again next time. Don&apos;t upload anything you wouldn&apos;t show the room.</p></fieldset>
         {err && <p role="alert" className="badge">{err}</p>}
         <button className="btn py-4 text-2xl" disabled={busy}>{busy ? "Joining…" : "Play"}</button>
       </form>
@@ -65,7 +70,7 @@ function JoinForm({ code, setCode, onJoined }: { code: string; setCode: (c: stri
 }
 
 function Controller({ code, creds, leave }: { code: string; creds: Saved; leave: () => void }) {
-  const { state, missing, now, refresh } = useGame(code, creds);
+  const { state, missing, now, refresh, photos } = useGame(code, creds);
   const [, force] = useState(0);
   useEffect(() => { const id = setInterval(() => force((n) => n + 1), 250); return () => clearInterval(id); }, []);
 
@@ -81,9 +86,10 @@ function Controller({ code, creds, leave }: { code: string; creds: Saved; leave:
   const flip = haunts.includes("flip") && (room.phase === "writing" || room.phase === "voting");
 
   return (
+    <PhotosContext.Provider value={photos}>
     <Shell theme={theme} flip={flip}>
       <header className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">{mePlayer && <Blob color={mePlayer.color} hat={mePlayer.hat} ghost={ghost} size={44} />}<span className="font-extrabold">{mePlayer?.name}</span></div>
+        <div className="flex items-center gap-2">{mePlayer && <Avatar id={mePlayer.id} color={mePlayer.color} hat={mePlayer.hat} ghost={ghost} size={44} />}<span className="font-extrabold">{mePlayer?.name}</span></div>
         <div className="flex items-center gap-2"><Badge>{code}</Badge><span className="badge text-sm tabular-nums">{me.score} pts</span></div>
       </header>
       {haunts.length > 0 && (room.phase === "writing" || room.phase === "voting") && <p role="status" className="badge text-sm">👻 a ghost is haunting you</p>}
@@ -99,7 +105,15 @@ function Controller({ code, creds, leave }: { code: string; creds: Saved; leave:
       </>)}
       {room.phase === "finished" && <Done state={state} leave={leave} />}
     </Shell>
+    </PhotosContext.Provider>
   );
+}
+
+function PromptView({ state, small }: { state: GameState; small?: boolean }) {
+  const photos = useContext(PhotosContext);
+  const f = state.room.format;
+  const owner = state.players.find((p) => p.id === state.room.caption_player)?.name;
+  return <Prompt prompt={state.prompt!} format={f === "bluff" ? undefined : f} photo={state.room.caption_player ? photos[state.room.caption_player] : undefined} owner={owner} small={small} />;
 }
 
 function Shell({ children, theme, flip }: { children: React.ReactNode; theme: string; flip?: boolean }) {
@@ -132,13 +146,13 @@ function Write({ state, code, creds, remaining, haunts, onDone }: { state: GameS
   }
   return (
     <section className={`flex flex-1 flex-col gap-4 ${haunts.includes("blur") ? "haunt-blur" : ""}`}>
-      <Prompt text={state.prompt!.text} category={state.prompt!.category} small />
-      <Ribbon remaining={remaining} total={60} speed={haunts.includes("fake_timer") ? 0.4 : 1} />
+      <PromptView state={state} small />
+      <Ribbon remaining={remaining} total={state.room.phase_secs} speed={haunts.includes("fake_timer") ? 0.4 : 1} />
       <form onSubmit={submit} className="space-y-3">
-        <label className="block text-lg font-extrabold uppercase tracking-widest" htmlFor="lie">Enter a lie!</label>
-        <input id="lie" value={text} onChange={(e) => setText(e.target.value.slice(0, 40))} maxLength={40} autoComplete="off" placeholder={locked ? "Change your lie…" : "Make it believable"}
+        <label className="block text-lg font-extrabold uppercase tracking-widest" htmlFor="lie">{FORMAT_HINT[state.room.format]}</label>
+        <input id="lie" value={text} onChange={(e) => setText(e.target.value.slice(0, 40))} maxLength={40} autoComplete="off" placeholder={locked ? "Change it…" : state.room.format === "caption" ? "Make the room laugh" : "Make it believable"}
           className="w-full rounded-xl bg-[var(--paper)] px-4 py-4 text-2xl font-extrabold text-[var(--ink)] placeholder:font-semibold placeholder:opacity-40" />
-        <button className="btn w-full py-4 text-2xl" disabled={busy || !text.trim()}>{locked ? "Update lie" : "Lock it in"}</button>
+        <button className="btn w-full py-4 text-2xl" disabled={busy || !text.trim()}>{locked ? "Update" : "Lock it in"}</button>
         {msg && <p role="alert" className="badge">{msg}</p>}
       </form>
       {locked && <p role="status" className="card p-4 text-center">✅ Locked in: <b className="mint">{locked}</b><br /><span className="text-sm opacity-80">Waiting for everyone else…</span></p>}
@@ -160,15 +174,15 @@ function Vote({ state, code, creds, remaining, haunts, onDone }: { state: GameSt
   }, [code, creds, onDone]);
   return (
     <section className="flex flex-1 flex-col gap-4">
-      <Prompt text={state.prompt!.text} small />
-      <Ribbon remaining={remaining} total={30} speed={haunts.includes("fake_timer") ? 0.4 : 1} />
-      <p className="text-center text-xl font-extrabold uppercase tracking-widest">Pick the truth!</p>
+      <PromptView state={state} small />
+      <Ribbon remaining={remaining} total={state.room.phase_secs} speed={haunts.includes("fake_timer") ? 0.4 : 1} />
+      <p className="text-center text-xl font-extrabold uppercase tracking-widest">{state.room.format === "caption" ? "Vote the funniest!" : state.room.format === "fake" ? "Real or fake?" : "Pick the truth!"}</p>
       <ul className={`flex flex-col gap-3 ${haunts.includes("blur") ? "haunt-blur" : ""}`}>
         {order.map((oi, slot) => { const o = opts[oi]; const picked = voted === o.id; return (
           <li key={o.id}><motion.button initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: slot * 0.05 }}
             className="btn flex w-full items-center gap-3 px-4 py-4 text-left text-xl" style={picked ? { background: "var(--mint)", color: "var(--ink)" } : undefined}
             disabled={busy || !!voted || o.mine} onClick={() => cast(o.id)} aria-label={`${LETTERS[slot]}: ${o.text}${o.mine ? " (your lie)" : ""}`}>
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--paper)] text-lg text-[var(--ink)]">{LETTERS[slot]}</span><span className="flex-1">{o.text}</span>{o.mine && <span className="text-xs opacity-70">your lie</span>}
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--paper)] text-lg text-[var(--ink)]">{state.room.format === "fake" ? (o.text === "REAL" ? "✅" : "❌") : LETTERS[slot]}</span><span className="flex-1">{o.text}</span>{o.mine && <span className="text-xs opacity-70">your lie</span>}
           </motion.button></li>); })}
       </ul>
       {voted && <p role="status" className="card p-3 text-center">Vote locked. Eyes on the big screen.</p>}
@@ -186,7 +200,7 @@ function Result({ state }: { state: GameState }) {
       {r ? <>
         <p className="text-sm tracking-widest opacity-80">THIS ROUND</p>
         <p className="mint text-6xl font-extrabold">+{Math.max(0, r.gain - r.trap_loss)}</p>
-        <p>{r.found_truth ? "You found the truth. " : "You fell for a lie. "}{r.fooled > 0 ? `You fooled ${r.fooled}.` : "You fooled nobody."}{r.trap_loss ? " 💥 You hit a ghost trap (−6)." : ""}</p>
+        <p>{state.room.format === "caption" ? (r.fooled > 0 ? `Your caption got ${r.fooled} vote${r.fooled === 1 ? "" : "s"}.` : "Your caption got no votes.") : state.room.format === "fake" ? (r.found_truth ? "You called it!" : "Wrong call.") : <>{r.found_truth ? "You found the truth. " : "You fell for a lie. "}{r.fooled > 0 ? `You fooled ${r.fooled}.` : "You fooled nobody."}</>}{r.trap_loss ? " 💥 You hit a ghost trap (−6)." : ""}</p>
       </> : <p>{me.status === "ghost" ? "You're a ghost. Haunt the living." : "Watch the big screen."}</p>}
       <p className="text-lg">You&apos;re <b>#{rank}</b> of {state.players.length} · {me.score} pts</p>
       {state.room.phase === "scoreboard" && me.status === "alive" && (() => { const p = state.players.find((x) => x.id === me.id)!; return p.zero_streak > 0 ? <p className="badge">⚠ Score nothing again and you die</p> : p.last_streak > 0 ? <p className="badge">⚠ Last place ×{p.last_streak}. Three strikes and you die</p> : null; })()}
@@ -211,7 +225,7 @@ function GhostConsole({ state, code, creds, remaining, onDone }: { state: GameSt
   return (
     <section className="card flex flex-1 flex-col gap-4 p-4">
       <div className="flex items-center justify-between"><h2 className="text-2xl font-extrabold uppercase">👻 Ghost mode</h2><span className="badge text-sm" aria-label={`${energy} energy`}>{"⚡".repeat(energy) || "no energy"}</span></div>
-      {(phase === "writing" || phase === "voting") && <Ribbon remaining={remaining} total={phase === "writing" ? 60 : 30} />}
+      {(phase === "writing" || phase === "voting") && <Ribbon remaining={remaining} total={state.room.phase_secs} />}
       <p className="text-sm opacity-90">You died. Haunt the living and plant hidden traps. Energy refills each round.</p>
       <fieldset disabled={!canHaunt} className="space-y-2"><legend className="text-sm tracking-widest">1 · PICK A VICTIM</legend>
         <div className="flex flex-wrap gap-2">{living.map((p) => <button key={p.id} className="btn px-3 py-2 text-sm" aria-pressed={target === p.id} style={target === p.id ? { background: "var(--mint)", color: "var(--ink)" } : undefined} onClick={() => setTarget(p.id)}>{p.name}</button>)}{living.length === 0 && <span className="text-sm opacity-70">No living players left.</span>}</div>

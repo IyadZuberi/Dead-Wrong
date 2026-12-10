@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { sb, hostAuth, llm, parseArray, limited } from "@/lib/server";
 
-type Ctx = { text?: string; truth?: string; bots: { id: string; name: string }[] };
+type Ctx = { format?: string; text?: string; truth?: string | null; bots: { id: string; name: string }[] };
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
@@ -14,10 +14,15 @@ export async function POST(req: Request) {
   const ctx = data as Ctx | null;
   if (!ctx?.bots?.length) return NextResponse.json({ ok: true, n: 0 });
 
-  const raw = await llm(
-    "You are AI players in a bluffing trivia game about tech culture. For the blank (___) write ONE believable but FALSE answer per player. Match the real answer's format, length and units. Never write the real answer. No explanations. Max 30 characters each. PG-13. Reply with only a JSON array of strings.",
-    `Statement: ${ctx.text}\nReal answer (do NOT use): ${ctx.truth}\nPlayers: ${ctx.bots.length}`,
-  );
+  const raw = ctx.format === "caption"
+    ? await llm(
+        "You are AI players in a party game. Each writes ONE funny caption for a photo of a human player's pet (you cannot see it, so keep captions that fit any pet). Tech-meme humour welcome. Max 40 characters, PG-13, never about a real person. Reply with only a JSON array of strings, one per player.",
+        `Players: ${ctx.bots.length}`)
+    : await llm(
+        "You are AI players in a bluffing trivia game about tech culture. For the blank (___) write ONE believable but FALSE answer per player. Match the real answer's format, length and units. Never write the real answer. No explanations. Max 30 characters each. PG-13. Reply with only a JSON array of strings.",
+        `Statement: ${ctx.text}
+Real answer (do NOT use): ${ctx.truth}
+Players: ${ctx.bots.length}`);
   const lies = parseArray(raw);
   let n = 0;
   if (lies) {
