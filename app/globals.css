@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+/* Party-game TV look: palette = colour estimates sampled from public screenshots (colours only, no art). */
+:root {
+  --ink: #0c0d08;
+  --paper: #fffffc;
+  --pink: #ee3453;
+  --pink2: #e4497e;
+  --coral: #fb9a7c;
+  --violet: #5b26d7;
+  --purple: #8d6fd9;
+  --teal: #47cebc;
+  --blue: #398ea8;
+  --yellow: #e8b02f;
+  --lime: #afea37;
+  --mint: #55f49a;
+  --danger: #ff1f1f;
+  --ghost: #8fa8ff;
+  --ease-pop: cubic-bezier(.2, 1.5, .4, 1);
+}
+@theme inline { --font-sans: var(--font-jost); }
+
+html, body { min-height: 100%; }
+body { background: var(--ink); color: var(--paper); font-family: var(--font-jost), "Futura", system-ui, sans-serif; font-weight: 700; overflow-x: hidden; }
+
+.stage { position: relative; min-height: 100dvh; isolation: isolate; overflow: hidden; transition: background .4s; }
+.stage[data-theme="menu"]   { background: radial-gradient(circle at 0% 60%, rgba(71,206,188,.55), transparent 40%), radial-gradient(circle at 20% 0%, rgba(232,176,47,.4), transparent 35%), var(--violet); }
+.stage[data-theme="prompt"] { background: radial-gradient(circle at 0% 0%, rgba(71,206,188,.6), transparent 42%), linear-gradient(160deg, var(--purple), var(--coral)); }
+.stage[data-theme="reveal"] { background: radial-gradient(circle at 100% 100%, rgba(232,176,47,.5), transparent 45%), linear-gradient(180deg, var(--blue), var(--teal)); }
+.stage[data-theme="death"]  { background: radial-gradient(circle at 100% 0%, rgba(232,176,47,.5), transparent 45%), linear-gradient(160deg, var(--pink), var(--pink2)); }
+.stage[data-theme="ghost"]  { background: radial-gradient(circle at 20% 0%, rgba(143,168,255,.45), transparent 45%), linear-gradient(180deg, #1b2358, #3a2f86); }
+.stage::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .9;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600' fill='none' stroke='%23000' stroke-opacity='.09' stroke-width='3'><circle cx='300' cy='300' r='60'/><circle cx='300' cy='300' r='115'/><circle cx='300' cy='300' r='175'/><circle cx='300' cy='300' r='245'/><circle cx='300' cy='300' r='330'/><circle cx='300' cy='300' r='420'/></svg>");
+  background-size: 820px 820px; background-position: 80% 90%; }
+.stage::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .16; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>"); }
+
+/* ragged black brush strip */
+.strip { background: var(--ink); color: var(--paper); text-transform: uppercase; letter-spacing: -.01em;
+  clip-path: polygon(0 10%, 2% 0, 30% 5%, 62% 0, 98% 6%, 100% 0, 99% 92%, 96% 100%, 60% 95%, 30% 100%, 3% 94%, 0 100%); }
+.badge { background: var(--ink); color: var(--paper); border-radius: 14px; transform: rotate(-3deg); padding: .35rem .9rem; display: inline-block; line-height: 1.05; }
+.mint { color: var(--mint); }
+.ribbon { fill: none; stroke: var(--paper); stroke-width: 6; stroke-linecap: round; }
+
+.btn { background: var(--ink); color: var(--paper); text-transform: uppercase; font-weight: 800; cursor: pointer;
+  clip-path: polygon(0 10%, 2% 0, 30% 5%, 62% 0, 98% 6%, 100% 0, 99% 92%, 96% 100%, 60% 95%, 30% 100%, 3% 94%, 0 100%);
+  transition: transform .15s var(--ease-pop), background .15s, color .15s; }
+.btn:hover:not(:disabled) { transform: rotate(-1.5deg) scale(1.03); background: var(--paper); color: var(--ink); }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:disabled { cursor: default; opacity: .9; }
+.btn:focus-visible { outline: 4px solid var(--mint); outline-offset: 4px; }
+.card { background: rgba(12,13,8,.82); border-radius: 18px; }
+
+.reduce-motion *, .reduce-motion *::before { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-10px)} 40%{transform:translateX(10px)} 60%{transform:translateX(-8px)} 80%{transform:translateX(8px)} }
+.shake { animation: shake .45s; }
+.haunt-flip { transform: rotate(180deg); transition: transform .5s; }
+.haunt-blur { filter: blur(7px); }
