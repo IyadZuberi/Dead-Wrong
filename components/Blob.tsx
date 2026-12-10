@@ -1,4 +1,4 @@
-import type { Hat } from "@/lib/game";
+import type { Hat } from "@/lib/types";
 
 export function Blob({ color, hat, ghost = false, size = 64 }: { color: string; hat: Hat; ghost?: boolean; size?: number }) {
   return (
