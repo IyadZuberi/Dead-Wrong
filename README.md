@@ -12,7 +12,7 @@ Phones join by QR code or 4-letter room code. A host screen (TV/laptop) runs the
 5. Ghosts **scramble answers, flip screens, fake the timer, blur the options** and **plant hidden traps** that cost the first living racer to reach that score 6 points.
 
 ## Stack
-Next.js (App Router) + TypeScript + Tailwind + framer-motion on Vercel. Supabase Postgres + Realtime. All game rules live in Postgres RPCs (`supabase/migrations`): clients never write tables, secrets (the truth, lies before voting, votes, tokens) are never readable until revealed.
+Next.js (App Router) + TypeScript + Tailwind + framer-motion on Vercel. Supabase Postgres + Realtime. All game rules live in Postgres RPCs (applied to the Supabase project; SQL not yet exported to the repo): clients never write tables, secrets (the truth, lies before voting, votes, tokens) are never readable until revealed.
 Optional AI: Anthropic (AI player lies/votes, roasts) and ElevenLabs (narrator). Without keys the game still works: stored decoy lies, canned roasts, browser speech.
 
 ## Run
