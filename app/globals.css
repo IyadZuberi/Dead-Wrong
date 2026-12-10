@@ -16,7 +16,7 @@
   --mint: #55f49a;
   --danger: #ff1f1f;
   --ghost: #8fa8ff;
-  --ease-pop: cubic-bezier(.2, 1.5, .4, 1);
+  --ease-pop: cubic-bezier(.25, 1, .5, 1); /* ease-out-quart */
 }
 @theme inline { --font-sans: var(--font-jost); }
 
